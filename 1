@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบจัดการสินค้า</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen p-4 flex flex-col items-center">
+    <div class="max-w-4xl w-full bg-white rounded-lg shadow-xl p-8 space-y-8">
+        <h1 class="text-4xl font-bold text-center text-gray-800 mb-8">
+            <span class="text-blue-600">ระบบ</span>จัดการสินค้า
+        </h1>
+
+        <!-- ส่วนสำหรับเพิ่มสินค้า -->
+        <section class="border-b pb-8 mb-8 border-gray-200">
+            <h2 class="text-2xl font-semibold text-gray-700 mb-6">เพิ่มสินค้าใหม่</h2>
+            <form id="productForm" class="space-y-6">
+                <div>
+                    <label for="productName" class="block text-sm font-medium text-gray-700">ชื่อสินค้า:</label>
+                    <input type="text" id="productName" name="productName" required
+                           class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <div>
+                    <label for="productPrice" class="block text-sm font-medium text-gray-700">ราคา:</label>
+                    <input type="number" id="productPrice" name="productPrice" required min="0" step="0.01"
+                           class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                </div>
+                <div>
+                    <label for="productDescription" class="block text-sm font-medium text-gray-700">รายละเอียดสินค้า:</label>
+                    <textarea id="productDescription" name="productDescription" rows="3" required
+                              class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500 sm:text-sm"></textarea>
+                </div>
+                <div>
+                    <label for="productImage" class="block text-sm font-medium text-gray-700">รูปภาพสินค้า:</label>
+                    <input type="file" id="productImage" name="productImage" accept="image/*" capture="environment"
+                           class="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                    <img id="imagePreview" src="https://placehold.co/150x150/e0e0e0/ffffff?text=Preview" alt="Image Preview" class="mt-4 w-32 h-32 object-cover rounded-md shadow-sm border border-gray-200">
+                </div>
+                <button type="submit"
+                        class="w-full inline-flex justify-center py-3 px-6 border border-transparent rounded-md shadow-sm text-lg font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition duration-150 ease-in-out">
+                    เพิ่มสินค้า
+                </button>
+                <div id="statusMessage" class="text-center mt-4 text-sm font-medium text-green-600 hidden"></div>
+            </form>
+        </section>
+
+        <!-- ส่วนสำหรับแสดงสินค้า -->
+        <section>
+            <h2 class="text-2xl font-semibold text-gray-700 mb-6">สินค้าทั้งหมดในสต็อก</h2>
+            <p id="userIdDisplay" class="text-sm text-gray-500 mb-4">User ID: โหลด...</p>
+            <div id="productsList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- สินค้าจะถูกโหลดที่นี่ -->
+                <div id="loadingProducts" class="col-span-full text-center py-8 text-gray-500">
+                    กำลังโหลดสินค้า...
+                </div>
+            </div>
+            <div id="noProductsMessage" class="col-span-full text-center py-8 text-gray-500 hidden">
+                ยังไม่มีสินค้าในระบบ
+            </div>
+        </section>
+
+        <!-- Custom Modal for Alerts/Confirmations -->
+        <div id="customModal" class="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center hidden">
+            <div class="bg-white rounded-lg shadow-xl p-6 w-80 max-w-sm">
+                <h3 id="modalTitle" class="text-lg font-semibold text-gray-900 mb-4"></h3>
+                <p id="modalMessage" class="text-sm text-gray-700 mb-6"></p>
+                <div class="flex justify-end space-x-3">
+                    <button id="modalCancelButton" class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-200 rounded-md hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 hidden">
+                        ยกเลิก
+                    </button>
+                    <button id="modalConfirmButton" class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                        ตกลง
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Firebase imports
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Firebase Configuration (provided by the environment)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        let currentUserId = null;
+        let authReady = false;
+
+        // --- Custom Modal Functions (replaces alert/confirm) ---
+        function showCustomModal(title, message, isConfirm = false) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('customModal');
+                const modalTitle = document.getElementById('modalTitle');
+                const modalMessage = document.getElementById('modalMessage');
+                const modalConfirmButton = document.getElementById('modalConfirmButton');
+                const modalCancelButton = document.getElementById('modalCancelButton');
+
+                modalTitle.textContent = title;
+                modalMessage.textContent = message;
+
+                if (isConfirm) {
+                    modalCancelButton.classList.remove('hidden');
+                    modalConfirmButton.textContent = 'ยืนยัน';
+                    modalConfirmButton.onclick = () => {
+                        modal.classList.add('hidden');
+                        resolve(true);
+                    };
+                    modalCancelButton.onclick = () => {
+                        modal.classList.add('hidden');
+                        resolve(false);
+                    };
+                } else {
+                    modalCancelButton.classList.add('hidden');
+                    modalConfirmButton.textContent = 'ตกลง';
+                    modalConfirmButton.onclick = () => {
+                        modal.classList.add('hidden');
+                        resolve(true); // For simple alerts, always resolve true
+                    };
+                }
+                modal.classList.remove('hidden');
+            });
+        }
+
+        // --- Authentication Setup ---
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                currentUserId = user.uid;
+                document.getElementById('userIdDisplay').textContent = `User ID: ${currentUserId}`;
+                authReady = true;
+                console.log("Firebase Auth Ready. User ID:", currentUserId);
+                // Start listening for products once authenticated
+                if (currentUserId) {
+                    setupProductListener();
+                }
+            } else {
+                // If no user is logged in, try to sign in anonymously
+                console.log("No user found. Signing in anonymously...");
+                try {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                } catch (error) {
+                    console.error("Error signing in:", error);
+                    showCustomModal('ข้อผิดพลาด', 'ไม่สามารถเข้าสู่ระบบได้ โปรดลองอีกครั้ง');
+                }
+            }
+        });
+
+        // --- Image Preview and Base64 Conversion ---
+        const productImageInput = document.getElementById('productImage');
+        const imagePreview = document.getElementById('imagePreview');
+        let uploadedImageBase64 = null;
+
+        productImageInput.addEventListener('change', function(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    imagePreview.src = e.target.result;
+                    uploadedImageBase64 = e.target.result; // Store base64 string
+                };
+                reader.onerror = function(error) {
+                    console.error("Error reading file:", error);
+                    showCustomModal('ข้อผิดพลาด', 'ไม่สามารถอ่านไฟล์รูปภาพได้');
+                    imagePreview.src = "https://placehold.co/150x150/e0e0e0/ffffff?text=Error";
+                    uploadedImageBase64 = null;
+                };
+                reader.readAsDataURL(file);
+            } else {
+                imagePreview.src = "https://placehold.co/150x150/e0e0e0/ffffff?text=Preview";
+                uploadedImageBase64 = null;
+            }
+        });
+
+        // --- Add Product Functionality ---
+        const productForm = document.getElementById('productForm');
+        const statusMessage = document.getElementById('statusMessage');
+
+        productForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            if (!authReady || !currentUserId) {
+                showCustomModal('ข้อผิดพลาด', 'ยังไม่ได้เข้าสู่ระบบ โปรดรอสักครู่และลองใหม่');
+                return;
+            }
+
+            const productName = document.getElementById('productName').value;
+            const productPrice = parseFloat(document.getElementById('productPrice').value);
+            const productDescription = document.getElementById('productDescription').value;
+
+            if (!productName || isNaN(productPrice) || productPrice < 0 || !productDescription) {
+                showCustomModal('ข้อผิดพลาด', 'โปรดกรอกข้อมูลสินค้าให้ครบถ้วนและถูกต้อง');
+                return;
+            }
+
+            const newProduct = {
+                name: productName,
+                price: productPrice,
+                description: productDescription,
+                imageUrl: uploadedImageBase64 || "https://placehold.co/300x200/cccccc/333333?text=No+Image",
+                createdAt: new Date()
+            };
+
+            try {
+                // Collection path: /artifacts/{appId}/users/{userId}/products
+                const productsCollectionRef = collection(db, `artifacts/${appId}/users/${currentUserId}/products`);
+                await addDoc(productsCollectionRef, newProduct);
+
+                productForm.reset();
+                imagePreview.src = "https://placehold.co/150x150/e0e0e0/ffffff?text=Preview";
+                uploadedImageBase64 = null;
+                statusMessage.textContent = 'เพิ่มสินค้าเรียบร้อยแล้ว!';
+                statusMessage.classList.remove('hidden', 'text-red-600');
+                statusMessage.classList.add('text-green-600');
+                setTimeout(() => statusMessage.classList.add('hidden'), 3000);
+            } catch (error) {
+                console.error("Error adding document: ", error);
+                showCustomModal('ข้อผิดพลาด', `ไม่สามารถเพิ่มสินค้าได้: ${error.message}`);
+                statusMessage.textContent = 'เกิดข้อผิดพลาดในการเพิ่มสินค้า!';
+                statusMessage.classList.remove('hidden', 'text-green-600');
+                statusMessage.classList.add('text-red-600');
+                setTimeout(() => statusMessage.classList.add('hidden'), 3000);
+            }
+        });
+
+        // --- Display and Delete Product Functionality ---
+        const productsList = document.getElementById('productsList');
+        const loadingProducts = document.getElementById('loadingProducts');
+        const noProductsMessage = document.getElementById('noProductsMessage');
+
+        function setupProductListener() {
+            if (!currentUserId) {
+                console.error("User ID is not available for product listener.");
+                return;
+            }
+
+            const productsCollectionRef = collection(db, `artifacts/${appId}/users/${currentUserId}/products`);
+
+            onSnapshot(productsCollectionRef, (snapshot) => {
+                productsList.innerHTML = ''; // Clear existing products
+                loadingProducts.classList.add('hidden'); // Hide loading message
+
+                if (snapshot.empty) {
+                    noProductsMessage.classList.remove('hidden');
+                } else {
+                    noProductsMessage.classList.add('hidden');
+                    snapshot.forEach((doc) => {
+                        const product = { id: doc.id, ...doc.data() };
+                        renderProductCard(product);
+                    });
+                }
+            }, (error) => {
+                console.error("Error fetching products: ", error);
+                loadingProducts.classList.add('hidden');
+                showCustomModal('ข้อผิดพลาด', `ไม่สามารถโหลดสินค้าได้: ${error.message}`);
+            });
+        }
+
+        function renderProductCard(product) {
+            const productCard = document.createElement('div');
+            productCard.id = `product-${product.id}`;
+            productCard.className = 'bg-gray-50 rounded-lg shadow-md p-6 flex flex-col items-start space-y-4 border border-gray-200 hover:shadow-lg transition-shadow duration-200 ease-in-out';
+
+            productCard.innerHTML = `
+                <img src="${product.imageUrl}" alt="${product.name}" class="w-full h-48 object-cover rounded-md mb-4 border border-gray-200">
+                <h3 class="text-xl font-semibold text-gray-800">${product.name}</h3>
+                <p class="text-gray-600 text-sm flex-grow">${product.description}</p>
+                <p class="text-2xl font-bold text-blue-700">฿${product.price.toFixed(2)}</p>
+                <button data-id="${product.id}"
+                        class="delete-button w-full mt-auto py-2 px-4 bg-red-600 text-white font-medium rounded-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition duration-150 ease-in-out">
+                    ลบสินค้า
+                </button>
+            `;
+            productsList.appendChild(productCard);
+
+            // Add event listener for delete button
+            productCard.querySelector('.delete-button').addEventListener('click', async (e) => {
+                const productIdToDelete = e.target.dataset.id;
+                const confirmed = await showCustomModal('ยืนยันการลบ', 'คุณแน่ใจหรือไม่ว่าต้องการลบสินค้านี้?', true);
+                if (confirmed) {
+                    await deleteProduct(productIdToDelete);
+                }
+            });
+        }
+
+        async function deleteProduct(productId) {
+            if (!authReady || !currentUserId) {
+                showCustomModal('ข้อผิดพลาด', 'ยังไม่ได้เข้าสู่ระบบ โปรดรอสักครู่และลองใหม่');
+                return;
+            }
+
+            try {
+                // Document path: /artifacts/{appId}/users/{userId}/products/{productId}
+                const productDocRef = doc(db, `artifacts/${appId}/users/${currentUserId}/products`, productId);
+                await deleteDoc(productDocRef);
+                showCustomModal('สำเร็จ', 'ลบสินค้าเรียบร้อยแล้ว!');
+            } catch (error) {
+                console.error("Error removing document: ", error);
+                showCustomModal('ข้อผิดพลาด', `ไม่สามารถลบสินค้าได้: ${error.message}`);
+            }
+        }
+
+        // Initial setup for the image preview placeholder
+        window.onload = () => {
+            imagePreview.src = "https://placehold.co/150x150/e0e0e0/ffffff?text=Preview";
+        };
+    </script>
+</body>
+</html>
